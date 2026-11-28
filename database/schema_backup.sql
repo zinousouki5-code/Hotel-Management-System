@@ -2,7 +2,7 @@
 -- PostgreSQL database dump
 --
 
-\restrict VQGTMQ5hJPMY2zUhVH1NCEut6JRwfglXH3gnHwsVreXITiOfVgNtegr9NTFoYKY
+\restrict Oblfz6eHDj1K5TzOPVAEtJ7Y0gAfRyqa1UX94OI78ig5FZ6woB5g6EhakWpX9TC
 
 -- Dumped from database version 17.12
 -- Dumped by pg_dump version 17.12
@@ -1439,6 +1439,20 @@ ALTER TABLE ONLY public.staff
 
 
 --
+-- Name: idx_service_request_status_date; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX idx_service_request_status_date ON public.service_request USING btree (request_status, request_date);
+
+
+--
+-- Name: idx_staff_languages_gin; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX idx_staff_languages_gin ON public.staff USING gin (languages);
+
+
+--
 -- Name: reservation_room trg_set_reservation_room_status; Type: TRIGGER; Schema: public; Owner: -
 --
 
@@ -1680,5 +1694,5 @@ CREATE POLICY staff_own_service_requests ON public.service_request FOR SELECT TO
 -- PostgreSQL database dump complete
 --
 
-\unrestrict VQGTMQ5hJPMY2zUhVH1NCEut6JRwfglXH3gnHwsVreXITiOfVgNtegr9NTFoYKY
+\unrestrict Oblfz6eHDj1K5TzOPVAEtJ7Y0gAfRyqa1UX94OI78ig5FZ6woB5g6EhakWpX9TC
 

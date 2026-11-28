@@ -1,8 +1,8 @@
-﻿--
+--
 -- PostgreSQL database dump
 --
 
-\restrict br9Sj7Bgpp20vjb0BsqJH2LlVx5oGQH0kL8ca7GOFx99Krqu8BEzyZB74aZfxW4
+\restrict mW496BdUvfT0WrdVV5m0gcafTAjPg8SJlojB9aMP9zydo7GanTpBiwDIibIaWuA
 
 -- Dumped from database version 17.12
 -- Dumped by pg_dump version 17.12
@@ -13,7 +13,7 @@ SET idle_in_transaction_session_timeout = 0;
 SET transaction_timeout = 0;
 SET client_encoding = 'UTF8';
 SET standard_conforming_strings = on;
-SELECT pg_catalog.set_config('search_path', 'public', false);
+SELECT pg_catalog.set_config('search_path', '', false);
 SET check_function_bodies = false;
 SET xmloption = content;
 SET client_min_messages = warning;
@@ -297,19 +297,19 @@ SELECT pg_catalog.setval('public.room_type_room_type_id_seq', 18, true);
 -- Name: service_request_request_id_seq; Type: SEQUENCE SET; Schema: public; Owner: -
 --
 
-SELECT pg_catalog.setval('public.service_request_request_id_seq', 4, true);
+SELECT pg_catalog.setval('public.service_request_request_id_seq', 100004, true);
 
 
 --
 -- Name: staff_staff_id_seq; Type: SEQUENCE SET; Schema: public; Owner: -
 --
 
-SELECT pg_catalog.setval('public.staff_staff_id_seq', 2, true);
+SELECT pg_catalog.setval('public.staff_staff_id_seq', 20002, true);
 
 
 --
 -- PostgreSQL database dump complete
 --
 
-\unrestrict br9Sj7Bgpp20vjb0BsqJH2LlVx5oGQH0kL8ca7GOFx99Krqu8BEzyZB74aZfxW4
+\unrestrict mW496BdUvfT0WrdVV5m0gcafTAjPg8SJlojB9aMP9zydo7GanTpBiwDIibIaWuA
 
