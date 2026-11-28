@@ -9,7 +9,7 @@ A database project for managing the operations of a single hotel using PostgreSQ
 - Docker and Docker Compose
 - SQL and PL/pgSQL
 - MongoDB Query Language (MQL)
-- JavaScript (MongoDB seed script)
+- JavaScript (MongoDB seed and query scripts)
 
 ## 2. Project Structure
 
@@ -25,9 +25,12 @@ Hotel-Management-System/
 │   │   └── 06_create_invoice_payment_tables.sql
 │   ├── scripts/
 │   │   ├── 07_reservation_overlap_protection.sql
-│   │   └── 08_roles_and_permissions.sql
+│   │   ├── 08_roles_and_permissions.sql
+│   │   ├── 09_performance_indexes.sql
+│   │   └── 10_performance_tests.sql
 │   ├── mongodb/
-│   │   └── seed.js
+│   │   ├── seed.js
+│   │   └── queries.js
 │   ├── schema_backup.sql
 │   └── data_backup.sql
 ├── .env.example
@@ -145,7 +148,7 @@ The database contains five collections:
 
 The sample dataset contains 12 documents.
 
-### Initialize MongoDB sample data
+### 8.1 Initialize MongoDB Sample Data
 
 The file `database/mongodb/seed.js` creates and populates the five collections.
 
@@ -177,7 +180,7 @@ Service Requests: 2
 Total Documents: 12
 ```
 
-### Connect to MongoDB
+### 8.2 Connect to MongoDB
 
 Open a MongoDB shell:
 
@@ -202,6 +205,46 @@ Exit the shell:
 ```javascript
 exit
 ```
+
+### 8.3 MongoDB Queries
+
+The file `database/mongodb/queries.js` contains five tested queries demonstrating different MongoDB querying and aggregation capabilities.
+
+| Query | Operation | Description |
+|---|---|---|
+| Query 1 | Nested Field Query | Finds guests based on their embedded address city. |
+| Query 2 | `$elemMatch` | Finds reservations containing rooms with a nightly price of at least 4500. |
+| Query 3 | `$unwind` and `$group` | Calculates restaurant order totals using item quantities and unit prices. |
+| Query 4 | `$lookup` | Joins reservations with guest information from the `guests` collection. |
+| Query 5 | `$group` and `$multiply` | Groups service requests by status and calculates the total cost for each status. |
+
+#### Execute the queries
+
+From the project root, copy the query file into the MongoDB container:
+
+```powershell
+docker cp .\database\mongodb\queries.js hotel_management_mongodb:/tmp/queries.js
+```
+
+Execute all five queries:
+
+```powershell
+docker compose exec mongodb sh -c 'mongosh -u "$MONGO_INITDB_ROOT_USERNAME" -p --authenticationDatabase admin hotel_management_nosql --file /tmp/queries.js'
+```
+
+Enter the MongoDB password when prompted.
+
+The script displays the results of each query with a descriptive heading.
+
+**Verified sample results:**
+
+- Query 1: Two guests found in Constantine.
+- Query 2: Reservation 1 found with a nightly room price of 5000.
+- Query 3: Restaurant order totals calculated as 3200 and 2200.
+- Query 4: Reservations successfully associated with Ahmed Benali and Sara Mansouri.
+- Query 5: Completed requests total 500, while pending requests total 600.
+
+All five queries were executed successfully against the sample dataset.
 
 ## 9. Connect to PostgreSQL
 
@@ -247,6 +290,8 @@ The project demonstrates:
 - Transaction isolation and concurrency anomalies.
 - Views and materialized views.
 - Database roles, privileges, and Row-Level Security (RLS).
+- B-tree and GIN indexes.
+- Query performance evaluation using `EXPLAIN ANALYZE`.
 - Backup and restoration using SQL dump files.
 
 ### MongoDB
@@ -258,8 +303,9 @@ The project demonstrates:
 - Referenced documents between collections.
 - Filtering and querying nested fields.
 - Array queries using `$elemMatch`.
-- Aggregation pipelines.
+- Aggregation pipelines using `$unwind`, `$group`, and `$multiply`.
 - Collection joins using `$lookup`.
+- Query execution through a JavaScript file.
 - Reproducible sample data using a JavaScript seed script.
 
 ## 12. Notes
@@ -269,4 +315,5 @@ The project demonstrates:
 - MongoDB is used as a separate NoSQL database to demonstrate document-oriented data modeling and querying.
 - The PostgreSQL schema and data backup files provide a tested restoration path.
 - The MongoDB `seed.js` file provides a reproducible sample dataset.
+- The MongoDB `queries.js` file contains five tested queries.
 - The `hotel_manager`, `hotel_receptionist`, and `hotel_restaurant` roles are created without login privileges. They are intended to be granted to application login users or used through `SET ROLE` during testing.
