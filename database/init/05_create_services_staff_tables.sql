@@ -1,17 +1,15 @@
-
 -- =====================================================
 -- Hotel Management System
--- PostgreSQL - Table Creation
--- Group 5: HOTEL_SERVICE, STAFF, SERVICE_REQUEST
+-- 05: Services, Staff (with Array Column), and Requests
 -- =====================================================
 
 -- 1. HOTEL_SERVICE
 CREATE TABLE hotel_service (
-    service_id INTEGER GENERATED ALWAYS AS IDENTITY,
-    service_name VARCHAR(100) NOT NULL,
-    description TEXT,
+    service_id    INTEGER GENERATED ALWAYS AS IDENTITY,
+    service_name  VARCHAR(100)  NOT NULL,
+    description   TEXT,
     service_price NUMERIC(10,2) NOT NULL,
-    is_available BOOLEAN NOT NULL DEFAULT TRUE,
+    is_available  BOOLEAN       NOT NULL DEFAULT TRUE,
 
     CONSTRAINT pk_hotel_service
         PRIMARY KEY (service_id),
@@ -23,16 +21,16 @@ CREATE TABLE hotel_service (
         CHECK (service_price >= 0)
 );
 
-
--- 2. STAFF
+-- 2. STAFF (uses VARCHAR[] collection column for spoken languages)
 CREATE TABLE staff (
-    staff_id INTEGER GENERATED ALWAYS AS IDENTITY,
-    first_name VARCHAR(50) NOT NULL,
-    last_name VARCHAR(50) NOT NULL,
-    email VARCHAR(150),
-    phone VARCHAR(20),
-    job_title VARCHAR(50) NOT NULL,
-    is_active BOOLEAN NOT NULL DEFAULT TRUE,
+    staff_id   INTEGER GENERATED ALWAYS AS IDENTITY,
+    first_name VARCHAR(50)  NOT NULL,
+    last_name  VARCHAR(50)  NOT NULL,
+    email      VARCHAR(150),
+    phone      VARCHAR(20),
+    job_title  VARCHAR(50)  NOT NULL,
+    is_active  BOOLEAN      NOT NULL DEFAULT TRUE,
+    languages  VARCHAR[]    NOT NULL DEFAULT '{}',
 
     CONSTRAINT pk_staff
         PRIMARY KEY (staff_id),
@@ -41,17 +39,24 @@ CREATE TABLE staff (
         UNIQUE (email)
 );
 
+-- Link restaurant_order.handled_by_staff_id now that staff exists
+ALTER TABLE restaurant_order
+    ADD CONSTRAINT fk_restaurant_order_staff
+    FOREIGN KEY (handled_by_staff_id)
+    REFERENCES staff(staff_id)
+    ON UPDATE CASCADE
+    ON DELETE RESTRICT;
 
--- 3. SERVICE_REQUEST
+-- 3. SERVICE_REQUEST (protected by Row-Level Security in 10_roles_and_rls.sql)
 CREATE TABLE service_request (
-    request_id INTEGER GENERATED ALWAYS AS IDENTITY,
-    stay_id INTEGER NOT NULL,
-    service_id INTEGER NOT NULL,
+    request_id        INTEGER GENERATED ALWAYS AS IDENTITY,
+    stay_id           INTEGER       NOT NULL,
+    service_id        INTEGER       NOT NULL,
     assigned_staff_id INTEGER,
-    request_date TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    quantity INTEGER NOT NULL DEFAULT 1,
-    request_status VARCHAR(20) NOT NULL DEFAULT 'pending',
-    unit_price NUMERIC(10,2) NOT NULL,
+    request_date      TIMESTAMP     NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    quantity          INTEGER       NOT NULL DEFAULT 1,
+    request_status    VARCHAR(20)   NOT NULL DEFAULT 'pending',
+    unit_price        NUMERIC(10,2) NOT NULL,
 
     CONSTRAINT pk_service_request
         PRIMARY KEY (request_id),
@@ -81,12 +86,5 @@ CREATE TABLE service_request (
         CHECK (unit_price >= 0),
 
     CONSTRAINT chk_service_request_status
-        CHECK (
-            request_status IN (
-                'pending',
-                'in_progress',
-                'completed',
-                'cancelled'
-            )
-        )
+        CHECK (request_status IN ('pending', 'in_progress', 'completed', 'cancelled'))
 );

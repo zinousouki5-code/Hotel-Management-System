@@ -1,18 +1,18 @@
-
 services:
   postgres:
-    image: postgres:17-alpine
+    image: postgres:18-alpine
     container_name: hotel_management_db
     restart: unless-stopped
     environment:
       POSTGRES_DB: ${POSTGRES_DB:-hotel_management}
       POSTGRES_USER: ${POSTGRES_USER:-hotel_admin}
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in your .env file}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-hotel_pg_pass}
     ports:
       - "${POSTGRES_PORT:-5432}:5432"
     volumes:
-      - postgres_data:/var/lib/postgresql/data
+      - postgres_data:/var/lib/postgresql
       - ./database/init:/docker-entrypoint-initdb.d:ro
+      - ./database/tests:/tests:ro
     healthcheck:
       test:
         - CMD-SHELL
@@ -27,12 +27,14 @@ services:
     container_name: hotel_management_mongodb
     restart: unless-stopped
     environment:
-      MONGO_INITDB_ROOT_USERNAME: ${MONGO_ROOT_USERNAME:?Set MONGO_ROOT_USERNAME in your .env file}
-      MONGO_INITDB_ROOT_PASSWORD: ${MONGO_ROOT_PASSWORD:?Set MONGO_ROOT_PASSWORD in your .env file}
+      MONGO_INITDB_ROOT_USERNAME: ${MONGO_ROOT_USERNAME:-hotel_mongo_admin}
+      MONGO_INITDB_ROOT_PASSWORD: ${MONGO_ROOT_PASSWORD:-hotel_mongo_pass}
     ports:
       - "${MONGO_PORT:-27017}:27017"
     volumes:
       - mongodb_data:/data/db
+      - ./database/mongodb/seed.js:/docker-entrypoint-initdb.d/01_seed.js:ro
+      - ./database/mongodb:/scripts:ro
     healthcheck:
       test:
         - CMD
@@ -48,4 +50,3 @@ services:
 volumes:
   postgres_data:
   mongodb_data:
-

@@ -1,319 +1,122 @@
-# Hotel Management System
+# Hotel Management System (Polyglot Persistence Capstone)
 
-A database project for managing the operations of a single hotel using PostgreSQL, MongoDB, and Docker.
+A database capstone project (UEF11 — Université Constantine 2) for managing hotel operations using **PostgreSQL 18** (object-relational ACID core) and **MongoDB 8.0** (document-native room catalog & guest reviews), orchestrated via Docker Compose.
+
+> **Current Scope:** Parts **A** (PostgreSQL Object-Relational Core) and **B** (MongoDB Native Store) are implemented and ready for clean rebuild. Part **C** performance scripts (`database/scripts/09_performance_indexes.sql`, `10_performance_tests.sql`) are preserved for the next performance-tuning stage.
+
+---
 
 ## 1. Technologies
 
-- PostgreSQL 17 (Alpine)
-- MongoDB 8.0
-- Docker and Docker Compose
-- SQL and PL/pgSQL
-- MongoDB Query Language (MQL)
-- JavaScript (MongoDB seed and query scripts)
+- **PostgreSQL 18 (`postgres:18-alpine`)** — 3NF schema, composite types, arrays, table inheritance, PL/pgSQL functions/triggers/procedures, GiST exclusion & `FOR UPDATE` locking, views, materialized views, RBAC, and Row-Level Security (RLS).
+- **MongoDB 8.0 (`mongo:8.0`)** — Native document store (`room_catalog` + 10,000 `guest_reviews`) with nested documents, polymorphic sub-documents, multikey indexes, and aggregation pipelines.
+- **Docker & Docker Compose** — Single-command clean initialization (`docker compose down -v && docker compose up -d`).
+
+---
 
 ## 2. Project Structure
 
 ```text
 Hotel-Management-System/
 ├── database/
-│   ├── init/
-│   │   ├── 01_create_tables.sql
-│   │   ├── 02_create_guest_reservation_tables.sql
-│   │   ├── 03_create_stay_customer_tables.sql
-│   │   ├── 04_create_restaurant_tables.sql
-│   │   ├── 05_create_services_staff_tables.sql
-│   │   └── 06_create_invoice_payment_tables.sql
-│   ├── scripts/
-│   │   ├── 07_reservation_overlap_protection.sql
-│   │   ├── 08_roles_and_permissions.sql
-│   │   ├── 09_performance_indexes.sql
-│   │   └── 10_performance_tests.sql
+│   ├── init/                                  # Auto-executed in order on fresh PG startup
+│   │   ├── 00_extensions_and_types.sql        # btree_gist + address_type composite type
+│   │   ├── 01_create_tables.sql               # room_type, room
+│   │   ├── 02_create_guest_reservation_tables.sql # guest, reservation, reservation_room (GiST)
+│   │   ├── 03_create_stay_customer_tables.sql # guest_stay, external_customer
+│   │   ├── 04_create_restaurant_tables.sql    # menu_category, menu_item, restaurant_order, order_item
+│   │   ├── 05_create_services_staff_tables.sql# hotel_service, staff (languages[]), service_request
+│   │   ├── 06_create_invoice_payment_tables.sql # invoice, invoice_item, payment
+│   │   ├── 07_create_audit_inheritance.sql   # INHERITS hierarchy: hotel_audit_log -> children
+│   │   ├── 08_functions_procedures_triggers.sql # PL/pgSQL business logic & audit triggers
+│   │   ├── 09_views_and_materialized_views.sql # 3 views + 2 materialized views
+│   │   ├── 10_roles_and_rls.sql               # 3 roles, GRANT/REVOKE, RLS on service_request
+│   │   └── 11_seed_sample_data.sql            # Clean relative-date seed + MV refresh
 │   ├── mongodb/
-│   │   ├── seed.js
-│   │   └── queries.js
-│   ├── schema_backup.sql
-│   └── data_backup.sql
+│   │   ├── seed.js                            # Auto-seeded on fresh MongoDB startup (10,008 docs)
+│   │   └── queries.js                         # 5 meaningful MQL & aggregation queries
+│   ├── tests/
+│   │   ├── test_security_rls.sql              # Automated RBAC + RLS verification
+│   │   └── test_concurrency.sql               # Automated & two-terminal concurrency demo
+│   └── scripts/                               # Reserved for Part C performance study
+├── docs/
+│   └── design_justifications.md               # Written defense justifications (Parts A & B)
 ├── .env.example
-├── .gitignore
 ├── docker-compose.yml
 └── README.md
 ```
 
-## 3. Prerequisites
+---
 
-Install the following tools:
+## 3. Quick Start (Clean Rebuild)
 
-- Docker Desktop
-- Docker Compose
-
-## 4. Environment Configuration
-
-Create a `.env` file in the project root by copying `.env.example`.
-
-Configure the following variables:
-
-```env
-POSTGRES_DB=hotel_management
-POSTGRES_USER=hotel_admin
-POSTGRES_PASSWORD=YOUR_STRONG_PASSWORD
-POSTGRES_PORT=5432
-
-MONGO_ROOT_USERNAME=hotel_mongo_admin
-MONGO_ROOT_PASSWORD=YOUR_MONGO_STRONG_PASSWORD
-MONGO_PORT=27017
-```
-
-Replace the placeholder passwords with strong local passwords.
-
-**Important:** Never commit the `.env` file or expose database credentials in a public repository.
-
-## 5. Start the Databases
-
-From the project root, run:
+Optional: copy `.env.example` to `.env` and customize passwords. Safe local defaults (`hotel_admin` / `hotel_pg_pass`, `hotel_mongo_admin` / `hotel_mongo_pass`) are already configured in `docker-compose.yml` so clean rebuilds work out of the box.
 
 ```powershell
+# Remove old volumes and rebuild both databases cleanly from scratch
+docker compose down -v
 docker compose up -d
-```
 
-Check the containers:
-
-```powershell
+# Check container health
 docker compose ps
 ```
 
-Both PostgreSQL and MongoDB should be running and healthy.
+Both `hotel_management_db` (PostgreSQL 18) and `hotel_management_mongodb` (MongoDB 8.0) initialize and seed automatically on startup.
 
-### PostgreSQL readiness
+---
 
+## 4. Verify & Showcase Part A (PostgreSQL)
+
+### 4.1 Check Schema, Views, Materialized Views, and Inheritance
 ```powershell
-docker compose exec postgres pg_isready -U hotel_admin -d hotel_management
+docker compose exec postgres psql -U hotel_admin -d hotel_management -c "\dt+"
+docker compose exec postgres psql -U hotel_admin -d hotel_management -c "SELECT * FROM v_room_availability;"
+docker compose exec postgres psql -U hotel_admin -d hotel_management -c "SELECT * FROM v_invoice_details;"
+docker compose exec postgres psql -U hotel_admin -d hotel_management -c "SELECT * FROM mv_room_occupancy;"
+docker compose exec postgres psql -U hotel_admin -d hotel_management -c "SELECT * FROM mv_monthly_revenue;"
+docker compose exec postgres psql -U hotel_admin -d hotel_management -c "SELECT audit_id, tableoid::regclass AS source_table, action, performed_by, event_time FROM hotel_audit_log ORDER BY audit_id;"
 ```
 
-### MongoDB readiness
-
+### 4.2 Run Security & Row-Level Security Tests
 ```powershell
-docker compose exec mongodb mongosh -u hotel_mongo_admin -p --authenticationDatabase admin --eval "db.adminCommand({ ping: 1 })"
+docker compose exec postgres psql -U hotel_admin -d hotel_management -f /tests/test_security_rls.sql
 ```
 
-Enter the MongoDB password when prompted.
-
-## 6. PostgreSQL Initialization
-
-The SQL files inside `database/init` are automatically executed when PostgreSQL initializes a new, empty data directory.
-
-They are not executed again when an existing Docker volume is reused.
-
-## 7. Restore the Complete PostgreSQL Database Backup
-
-The complete database backup consists of two files:
-
-- `database/schema_backup.sql`: database structure, types, functions, procedures, triggers, views, materialized views, and RLS policies.
-- `database/data_backup.sql`: sample data and identity sequence values.
-
-For a new, empty database, restore the schema first:
-
+### 4.3 Run Concurrency & Transaction-Safety Tests
 ```powershell
-Get-Content .\database\schema_backup.sql -Raw |
-docker compose exec -T postgres psql -U hotel_admin -d hotel_management
+docker compose exec postgres psql -U hotel_admin -d hotel_management -f /tests/test_concurrency.sql
 ```
+To demonstrate live two-session blocking during the oral defense, follow **Part 2** inside `database/tests/test_concurrency.sql` across two separate terminals.
 
-Then restore the data:
-
+### 4.4 Live Procedure Demo (`check_in_guest`)
+Reservation room `3` (Room `301`, confirmed for `CURRENT_DATE`) is seeded ready for check-in:
 ```powershell
-cmd /c "docker compose exec -T postgres psql -U hotel_admin -d hotel_management < database\data_backup.sql"
+docker compose exec postgres psql -U hotel_admin -d hotel_management -c "CALL check_in_guest(3);"
 ```
 
-Apply the roles and permissions:
+---
 
+## 5. Verify & Showcase Part B (MongoDB)
+
+### 5.1 Check Seeded Document Counts
 ```powershell
-Get-Content .\database\scripts\08_roles_and_permissions.sql -Raw |
-docker compose exec -T postgres psql -U hotel_admin -d hotel_management
+docker compose exec mongodb mongosh -u hotel_mongo_admin -p hotel_mongo_pass --authenticationDatabase admin hotel_management_nosql --eval "print('room_catalog:', db.room_catalog.countDocuments(), 'guest_reviews:', db.guest_reviews.countDocuments())"
 ```
+Expected: `room_catalog: 8 guest_reviews: 10000`.
 
-The backup restore procedure should be used with a new, empty database. Do not restore it over an existing populated database.
-
-## 8. MongoDB Database and Sample Data
-
-MongoDB uses a separate database named `hotel_management_nosql`.
-
-The database contains five collections:
-
-| Collection | Description |
-|---|---|
-| `guests` | Guest information and embedded addresses |
-| `reservations` | Reservations with embedded room details |
-| `menu_items` | Restaurant menu items |
-| `restaurant_orders` | Guest and external restaurant orders |
-| `service_requests` | Guest service requests |
-
-The sample dataset contains 12 documents.
-
-### 8.1 Initialize MongoDB Sample Data
-
-The file `database/mongodb/seed.js` creates and populates the five collections.
-
-From the project root, copy the seed file into the MongoDB container:
-
+### 5.2 Run the 5 Meaningful MongoDB Queries
 ```powershell
-docker cp .\database\mongodb\seed.js hotel_management_mongodb:/tmp/seed.js
+docker compose exec mongodb mongosh -u hotel_mongo_admin -p hotel_mongo_pass --authenticationDatabase admin --file /scripts/queries.js
 ```
 
-Execute the seed script:
+Queries demonstrated in `database/mongodb/queries.js`:
+1. **Nested Dot Notation:** Top 5 business reviews with `ratings.cleanliness >= 4` and `trip_details.wifi_rating >= 4`.
+2. **`$elemMatch` Array Query:** Rooms in `room_catalog` with a summer seasonal discount $\ge 10\%$.
+3. **Aggregation (`$group` + `$avg`):** Review count and average sub-ratings by `room_type`.
+4. **Aggregation (`$unwind` + `$group` + `$sort`):** Top 5 most frequent review tags and their average rating.
+5. **Aggregation (`$group` + `$cond`):** Review volume and management reply rate (%) by `trip_type`.
 
-```powershell
-docker compose exec mongodb mongosh -u hotel_mongo_admin -p --authenticationDatabase admin hotel_management_nosql --file /tmp/seed.js
-```
+---
 
-Enter the MongoDB password when prompted.
-
-The script clears the existing documents in the five collections before inserting the sample data. It can therefore be executed repeatedly without accumulating duplicate sample documents.
-
-Expected result:
-
-```text
-MongoDB seed completed successfully!
-Guests: 2
-Reservations: 2
-Menu Items: 4
-Restaurant Orders: 2
-Service Requests: 2
-Total Documents: 12
-```
-
-### 8.2 Connect to MongoDB
-
-Open a MongoDB shell:
-
-```powershell
-docker compose exec mongodb mongosh -u hotel_mongo_admin -p --authenticationDatabase admin
-```
-
-Select the project database:
-
-```javascript
-use hotel_management_nosql
-```
-
-Display the collections:
-
-```javascript
-show collections
-```
-
-Exit the shell:
-
-```javascript
-exit
-```
-
-### 8.3 MongoDB Queries
-
-The file `database/mongodb/queries.js` contains five tested queries demonstrating different MongoDB querying and aggregation capabilities.
-
-| Query | Operation | Description |
-|---|---|---|
-| Query 1 | Nested Field Query | Finds guests based on their embedded address city. |
-| Query 2 | `$elemMatch` | Finds reservations containing rooms with a nightly price of at least 4500. |
-| Query 3 | `$unwind` and `$group` | Calculates restaurant order totals using item quantities and unit prices. |
-| Query 4 | `$lookup` | Joins reservations with guest information from the `guests` collection. |
-| Query 5 | `$group` and `$multiply` | Groups service requests by status and calculates the total cost for each status. |
-
-#### Execute the queries
-
-From the project root, copy the query file into the MongoDB container:
-
-```powershell
-docker cp .\database\mongodb\queries.js hotel_management_mongodb:/tmp/queries.js
-```
-
-Execute all five queries:
-
-```powershell
-docker compose exec mongodb sh -c 'mongosh -u "$MONGO_INITDB_ROOT_USERNAME" -p --authenticationDatabase admin hotel_management_nosql --file /tmp/queries.js'
-```
-
-Enter the MongoDB password when prompted.
-
-The script displays the results of each query with a descriptive heading.
-
-**Verified sample results:**
-
-- Query 1: Two guests found in Constantine.
-- Query 2: Reservation 1 found with a nightly room price of 5000.
-- Query 3: Restaurant order totals calculated as 3200 and 2200.
-- Query 4: Reservations successfully associated with Ahmed Benali and Sara Mansouri.
-- Query 5: Completed requests total 500, while pending requests total 600.
-
-All five queries were executed successfully against the sample dataset.
-
-## 9. Connect to PostgreSQL
-
-Open a PostgreSQL shell:
-
-```powershell
-docker compose exec postgres psql -U hotel_admin -d hotel_management
-```
-
-Exit the shell:
-
-```sql
-\q
-```
-
-## 10. Stop the Project
-
-Stop the containers without deleting the database volumes:
-
-```powershell
-docker compose down
-```
-
-To remove the containers and their database volumes permanently:
-
-```powershell
-docker compose down -v
-```
-
-**Warning:** The `-v` option permanently deletes the PostgreSQL and MongoDB data stored in their Docker volumes.
-
-## 11. Database Features
-
-### PostgreSQL
-
-The project demonstrates:
-
-- Relational database design and integrity constraints.
-- Composite types and arrays.
-- Table inheritance demonstration.
-- PL/pgSQL functions and stored procedures.
-- Triggers for validation and automatic updates.
-- Transaction isolation and concurrency anomalies.
-- Views and materialized views.
-- Database roles, privileges, and Row-Level Security (RLS).
-- B-tree and GIN indexes.
-- Query performance evaluation using `EXPLAIN ANALYZE`.
-- Backup and restoration using SQL dump files.
-
-### MongoDB
-
-The project demonstrates:
-
-- Document-oriented database design.
-- Embedded documents and arrays.
-- Referenced documents between collections.
-- Filtering and querying nested fields.
-- Array queries using `$elemMatch`.
-- Aggregation pipelines using `$unwind`, `$group`, and `$multiply`.
-- Collection joins using `$lookup`.
-- Query execution through a JavaScript file.
-- Reproducible sample data using a JavaScript seed script.
-
-## 12. Notes
-
-- The system is designed for a single hotel.
-- PostgreSQL is the primary relational database.
-- MongoDB is used as a separate NoSQL database to demonstrate document-oriented data modeling and querying.
-- The PostgreSQL schema and data backup files provide a tested restoration path.
-- The MongoDB `seed.js` file provides a reproducible sample dataset.
-- The MongoDB `queries.js` file contains five tested queries.
-- The `hotel_manager`, `hotel_receptionist`, and `hotel_restaurant` roles are created without login privileges. They are intended to be granted to application login users or used through `SET ROLE` during testing.
+## 6. Design Justifications
+See [docs/design_justifications.md](docs/design_justifications.md) for the complete write-up of the object-relational modeling choices, table inheritance rationale, concurrency anomalies prevented, RBAC/RLS security model, and the half-page MongoDB justification.
