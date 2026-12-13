@@ -1,23 +1,25 @@
+-- =====================================================
 -- Hotel Management System
--- Performance indexes
--- PostgreSQL
---
--- Creates the indexes evaluated in the performance tests:
---   1. B-tree composite index on service_request
---   2. GIN index on staff.languages
---
+-- Part C - Step 3: indexes evaluated in the performance study
+-- Run after 08_generate_volume.sql and after a first run of
+-- 10_performance_tests.sql (the "before" measure).
 -- IF NOT EXISTS makes this script safe to rerun.
--- ============================================================
+-- =====================================================
 
--- B-tree: supports filtering by request status and request date.
+-- Query 1 - composite B-tree: equality column first (status),
+-- then the range column (date).
 CREATE INDEX IF NOT EXISTS idx_service_request_status_date
-ON public.service_request USING BTREE (request_status, request_date);
+ON service_request USING BTREE (request_status, request_date);
 
--- GIN: supports array containment searches on staff languages,
--- for example: WHERE languages @> ARRAY['English']::VARCHAR[].
+-- Query 2 - B-tree on the column used by the RLS policy.
+-- Without it, every receptionist query reads the whole table.
+CREATE INDEX IF NOT EXISTS idx_service_request_staff
+ON service_request USING BTREE (assigned_staff_id);
+
+-- Query 3 - GIN: one entry per array element, for languages @> ARRAY[...].
 CREATE INDEX IF NOT EXISTS idx_staff_languages_gin
-ON public.staff USING GIN (languages);
+ON staff USING GIN (languages);
 
 -- Refresh planner statistics after creating the indexes.
-ANALYZE public.service_request;
-ANALYZE public.staff;
+ANALYZE service_request;
+ANALYZE staff;

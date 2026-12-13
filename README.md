@@ -128,6 +128,8 @@ docker compose exec postgres psql -U hotel_admin -d hotel_management -f /scripts
 
 It uses `generate_series` to add 200 rooms, 5,000 guests, 10,000 staff, 66,600 reservations and stays, and 999,000 service requests (about 25 seconds). `setseed` makes the data identical when rebuilt on the same day; dates are relative to the current day. To return to the small demo data, rebuild with `docker compose down -v` then `up -d`.
 
+The measures before and after the indexes, and the commands to reproduce them, are in [docs/performance_study.md](docs/performance_study.md).
+
 ---
 
 ## 7. Design Justifications
