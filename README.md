@@ -40,11 +40,19 @@ Hotel-Management-System/
 │   │   └── test_concurrency.sql               # Automated & two-terminal concurrency demo
 │   └── scripts/                               # Part C: volume, indexes, measures
 ├── docs/
-│   └── design_justifications.md               # Written defense justifications (Parts A & B)
+│   ├── design_justifications.md               # Written defense justifications (Parts A & B)
+│   ├── er_diagram.png / .svg                 # ER diagram (20 tables)
+│   └── performance_study.md                  # Part C: before/after measures
 ├── .env.example
 ├── docker-compose.yml
 └── README.md
 ```
+
+---
+
+### ER diagram
+
+![ER diagram of the 20 PostgreSQL tables](docs/er_diagram.png)
 
 ---
 
