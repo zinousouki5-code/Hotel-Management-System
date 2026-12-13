@@ -118,5 +118,17 @@ Queries demonstrated in `database/mongodb/queries.js`:
 
 ---
 
-## 6. Design Justifications
+## 6. Part C: Load the Large Data Volume (PostgreSQL)
+
+The normal startup loads only the small demo data. For the performance study, run this once on a fresh build, **after** the tests of section 4 (they expect the small seed):
+
+```powershell
+docker compose exec postgres psql -U hotel_admin -d hotel_management -f /scripts/08_generate_volume.sql
+```
+
+It uses `generate_series` to add 200 rooms, 5,000 guests, 10,000 staff, 66,600 reservations and stays, and 999,000 service requests (about 25 seconds). `setseed` makes the data identical when rebuilt on the same day; dates are relative to the current day. To return to the small demo data, rebuild with `docker compose down -v` then `up -d`.
+
+---
+
+## 7. Design Justifications
 See [docs/design_justifications.md](docs/design_justifications.md) for the complete write-up of the object-relational modeling choices, table inheritance rationale, concurrency anomalies prevented, RBAC/RLS security model, and the half-page MongoDB justification.
