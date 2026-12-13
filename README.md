@@ -2,7 +2,7 @@
 
 A database capstone project (UEF11 — Université Constantine 2) for managing hotel operations using **PostgreSQL 18** (object-relational ACID core) and **MongoDB 8.0** (document-native room catalog & guest reviews), orchestrated via Docker Compose.
 
-> **Current Scope:** Parts **A** (PostgreSQL Object-Relational Core) and **B** (MongoDB Native Store) are implemented and ready for clean rebuild. Part **C** performance scripts (`database/scripts/09_performance_indexes.sql`, `10_performance_tests.sql`) are preserved for the next performance-tuning stage.
+> **Current Scope:** Parts **A** (PostgreSQL Object-Relational Core) and **B** (MongoDB Native Store) are ready for clean rebuild. Part **C** (performance study) is run with the scripts of `database/scripts`; see section 6.
 
 ---
 
@@ -38,7 +38,7 @@ Hotel-Management-System/
 │   ├── tests/
 │   │   ├── test_security_rls.sql              # Automated RBAC + RLS verification
 │   │   └── test_concurrency.sql               # Automated & two-terminal concurrency demo
-│   └── scripts/                               # Reserved for Part C performance study
+│   └── scripts/                               # Part C: volume, indexes, measures
 ├── docs/
 │   └── design_justifications.md               # Written defense justifications (Parts A & B)
 ├── .env.example
