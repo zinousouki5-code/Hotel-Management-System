@@ -34,6 +34,7 @@ Hotel-Management-System/
 │   │   └── 11_seed_sample_data.sql            # Clean relative-date seed + MV refresh
 │   ├── mongodb/
 │   │   ├── seed.js                            # Auto-seeded on fresh MongoDB startup (10,008 docs)
+│   │   ├── index_study.js                     # Index measures with explain()
 │   │   └── queries.js                         # 5 meaningful MQL & aggregation queries
 │   ├── tests/
 │   │   ├── test_security_rls.sql              # Automated RBAC + RLS verification
@@ -41,6 +42,7 @@ Hotel-Management-System/
 │   └── scripts/                               # Part C: volume, indexes, measures
 ├── docs/
 │   ├── design_justifications.md               # Written defense justifications (Parts A & B)
+│   ├── mongodb_index_study.md                # Part B: MongoDB indexes, explain() before/after
 │   ├── er_diagram.png / .svg                 # ER diagram (20 tables)
 │   └── performance_study.md                  # Part C: before/after measures
 ├── .env.example
@@ -123,6 +125,13 @@ Queries demonstrated in `database/mongodb/queries.js`:
 3. **Aggregation (`$group` + `$avg`):** Review count and average sub-ratings by `room_type`.
 4. **Aggregation (`$unwind` + `$group` + `$sort`):** Top 5 most frequent review tags and their average rating.
 5. **Aggregation (`$group` + `$cond`):** Review volume and management reply rate (%) by `trip_type`.
+
+### 5.3 Index Study
+```powershell
+docker compose exec mongodb mongosh -u hotel_mongo_admin -p hotel_mongo_pass --authenticationDatabase admin --file /scripts/index_study.js
+```
+
+Compares three review queries without and with indexes using `explain("executionStats")`. Results: [docs/mongodb_index_study.md](docs/mongodb_index_study.md).
 
 ---
 
