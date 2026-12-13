@@ -213,25 +213,30 @@ for (let start = 0; start < TOTAL_REVIEWS; start += BATCH_SIZE) {
     const guestId = (i % 5) + 1; // Matches PostgreSQL guest_id 1..5
     const tripType = tripTypes[i % tripTypes.length];
 
+    // tripType already depends on i % 3. Ratings and trip details use slower
+    // counters, otherwise every business review would get the same values.
+    const j = Math.floor(i / 3);
+    const k = Math.floor(i / 9);
+
     // Skew ratings realistically (mostly 3..5, Suites slightly higher)
     const baseScore = room.room_type === "Suite" ? 4 : 3;
-    const cleanliness = Math.min(5, baseScore + (i % 3));
-    const service     = Math.min(5, 3 + ((i + 1) % 3));
-    const food        = Math.min(5, 2 + ((i + 2) % 4));
-    const comfort     = Math.min(5, baseScore + ((i + 1) % 3));
+    const cleanliness = Math.min(5, baseScore + (j % 3));
+    const service     = Math.min(5, 3 + ((j + 1) % 3));
+    const food        = Math.min(5, 2 + ((j + 2) % 4));
+    const comfort     = Math.min(5, baseScore + ((j + 1) % 3));
     const overall     = Number(((cleanliness + service + food + comfort) / 4).toFixed(1));
 
     // Polymorphic trip_details depending on trip_type
     let tripDetails;
     if (tripType === "business") {
       tripDetails = {
-        wifi_rating: 3 + (i % 3),
+        wifi_rating: 3 + (k % 3),
         workspace_ok: (i % 5) !== 0
       };
     } else if (tripType === "family") {
       tripDetails = {
         kids_friendly: (i % 4) !== 0,
-        extra_bed_used: (i % 3) === 0
+        extra_bed_used: (k % 3) === 0
       };
     } else {
       tripDetails = {
@@ -282,9 +287,10 @@ for (let start = 0; start < TOTAL_REVIEWS; start += BATCH_SIZE) {
   db.guest_reviews.insertMany(batch, { ordered: false });
 }
 
-// 4. Supporting indexes for review queries
+// 4. Supporting indexes for review queries (measured in index_study.js)
+db.guest_reviews.createIndex({ trip_type: 1, created_at: -1 });
+db.guest_reviews.createIndex({ tags: 1, created_at: -1 });          // multikey
 db.guest_reviews.createIndex({ room_type: 1, overall_rating: -1 });
-db.guest_reviews.createIndex({ tags: 1 });
 
 print("MongoDB seed completed successfully!");
 print("room_catalog: " + db.room_catalog.countDocuments());

@@ -2,7 +2,7 @@
 
 A database capstone project (UEF11 — Université Constantine 2) for managing hotel operations using **PostgreSQL 18** (object-relational ACID core) and **MongoDB 8.0** (document-native room catalog & guest reviews), orchestrated via Docker Compose.
 
-> **Current Scope:** Parts **A** (PostgreSQL Object-Relational Core) and **B** (MongoDB Native Store) are implemented and ready for clean rebuild. Part **C** performance scripts (`database/scripts/09_performance_indexes.sql`, `10_performance_tests.sql`) are preserved for the next performance-tuning stage.
+> **Current Scope:** Parts **A** (PostgreSQL Object-Relational Core) and **B** (MongoDB Native Store) are ready for clean rebuild. Part **C** (performance study) is run with the scripts of `database/scripts`; see section 6.
 
 ---
 
@@ -34,17 +34,27 @@ Hotel-Management-System/
 │   │   └── 11_seed_sample_data.sql            # Clean relative-date seed + MV refresh
 │   ├── mongodb/
 │   │   ├── seed.js                            # Auto-seeded on fresh MongoDB startup (10,008 docs)
+│   │   ├── index_study.js                     # Index measures with explain()
 │   │   └── queries.js                         # 5 meaningful MQL & aggregation queries
 │   ├── tests/
 │   │   ├── test_security_rls.sql              # Automated RBAC + RLS verification
 │   │   └── test_concurrency.sql               # Automated & two-terminal concurrency demo
-│   └── scripts/                               # Reserved for Part C performance study
+│   └── scripts/                               # Part C: volume, indexes, measures
 ├── docs/
-│   └── design_justifications.md               # Written defense justifications (Parts A & B)
+│   ├── design_justifications.md               # Written defense justifications (Parts A & B)
+│   ├── mongodb_index_study.md                # Part B: MongoDB indexes, explain() before/after
+│   ├── er_diagram.png / .svg                 # ER diagram (20 tables)
+│   └── performance_study.md                  # Part C: before/after measures
 ├── .env.example
 ├── docker-compose.yml
 └── README.md
 ```
+
+---
+
+### ER diagram
+
+![ER diagram of the 20 PostgreSQL tables](docs/er_diagram.png)
 
 ---
 
@@ -116,7 +126,28 @@ Queries demonstrated in `database/mongodb/queries.js`:
 4. **Aggregation (`$unwind` + `$group` + `$sort`):** Top 5 most frequent review tags and their average rating.
 5. **Aggregation (`$group` + `$cond`):** Review volume and management reply rate (%) by `trip_type`.
 
+### 5.3 Index Study
+```powershell
+docker compose exec mongodb mongosh -u hotel_mongo_admin -p hotel_mongo_pass --authenticationDatabase admin --file /scripts/index_study.js
+```
+
+Compares three review queries without and with indexes using `explain("executionStats")`. Results: [docs/mongodb_index_study.md](docs/mongodb_index_study.md).
+
 ---
 
-## 6. Design Justifications
+## 6. Part C: Load the Large Data Volume (PostgreSQL)
+
+The normal startup loads only the small demo data. For the performance study, run this once on a fresh build, **after** the tests of section 4 (they expect the small seed):
+
+```powershell
+docker compose exec postgres psql -U hotel_admin -d hotel_management -f /scripts/08_generate_volume.sql
+```
+
+It uses `generate_series` to add 200 rooms, 5,000 guests, 10,000 staff, 66,600 reservations and stays, and 999,000 service requests (about 25 seconds). `setseed` makes the data identical when rebuilt on the same day; dates are relative to the current day. To return to the small demo data, rebuild with `docker compose down -v` then `up -d`.
+
+The measures before and after the indexes, and the commands to reproduce them, are in [docs/performance_study.md](docs/performance_study.md).
+
+---
+
+## 7. Design Justifications
 See [docs/design_justifications.md](docs/design_justifications.md) for the complete write-up of the object-relational modeling choices, table inheritance rationale, concurrency anomalies prevented, RBAC/RLS security model, and the half-page MongoDB justification.
