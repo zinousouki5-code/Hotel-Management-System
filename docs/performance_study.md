@@ -2,17 +2,17 @@
 
 ## Setup
 
-- PostgreSQL 17 (the course lab image `postgres:17`) in Docker, default settings.
-- Data from `database/scripts/08_generate_volume.sql`: 999,003 rows in `service_request` (77 MB) and 10,004 rows in `staff`.
+- PostgreSQL 18 (`postgres:18-alpine`, the version of the project and of the course lab) in Docker, default settings.
+- Data from `database/scripts/08_generate_volume.sql`: 999,003 rows in `service_request` (73 MB) and 10,004 rows in `staff`.
 - Each script was run 6 times before and 6 times after the indexes. The tables show the **median** execution time. All pages were already in memory (`shared hit`, no disk read).
 
 ## Before / after
 
 | Query | Index | Plan before | Plan after | Time before | Time after | Pages before | Pages after |
 |---|---|---|---|---|---|---|---|
-| 1. Pending requests of the last 30 days | B-tree `(request_status, request_date)` | Parallel Seq Scan | Index Scan | 24.6 ms | 0.16 ms (about 150x faster) | 9,337 | 83 |
-| 2. Last 20 requests of one receptionist, through RLS | B-tree `(assigned_staff_id)` | Parallel Seq Scan + Sort | Bitmap Index Scan + Sort | 56.5 ms | 0.43 ms (about 130x faster) | 9,411 | 104 |
-| 3. Staff who speak Japanese | GIN `(languages)` | Seq Scan | Bitmap Index Scan | 2.0 ms | 0.15 ms (about 14x faster) | 167 | 52 |
+| 1. Pending requests of the last 30 days | B-tree `(request_status, request_date)` | Parallel Seq Scan | Index Scan | 22.7 ms | 0.22 ms (about 100x faster) | 9,337 | 83 |
+| 2. Last 20 requests of one receptionist, through RLS | B-tree `(assigned_staff_id)` | Parallel Seq Scan + Sort | Bitmap Index Scan + Sort | 54.6 ms | 0.45 ms (about 120x faster) | 9,413 | 104 |
+| 3. Staff who speak Japanese | GIN `(languages)` | Seq Scan | Bitmap Index Scan | 1.6 ms | 0.15 ms (about 11x faster) | 167 | 52 |
 
 ## Why each index
 
@@ -22,16 +22,19 @@
 
 ## When the index does not help
 
-`WHERE request_status = 'completed'` returns 94% of the table. PostgreSQL keeps the Seq Scan even with the index (102 ms before and after), because reading the whole table is cheaper than jumping through the index for almost every row.
+`WHERE request_status = 'completed'` returns 94% of the table. PostgreSQL keeps the Seq Scan even with the index (94 ms before, 95 ms after), because reading the whole table is cheaper than jumping through the index for almost every row.
 
 ## Trade-off: the cost of the indexes
 
 | | Without the new indexes | With them | Difference |
 |---|---|---|---|
-| Insert 50,000 requests | 701 ms | 860 ms | +23% |
-| Size of the indexes on `service_request` | 24 MB | 69 MB | +45 MB |
+| Insert 50,000 requests: writing the rows and indexes | 100 ms | 261 ms | 2.6x slower |
+| Same insert, total time with the foreign key checks | 2,200 ms | 2,319 ms | +5% |
+| Storage of the two new indexes on `service_request` | 0 | 46 MB (39 + 7) | +46 MB |
 
-Each insert must also update every index, and the indexes are now almost as large as the table (77 MB). We accept this cost because a hotel reads its requests much more often than it writes them. For the same reason we did not index every column.
+Each insert must also update every index, so the write itself is 2.6 times slower. The total grows much less because most of the insert time is spent checking the three foreign keys, which the new indexes do not change. The new indexes also use more than half the size of the table (73 MB).
+
+We accept this cost because a hotel reads its requests much more often than it writes them. For the same reason we did not index every column.
 
 ## Limits
 
