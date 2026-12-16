@@ -13,6 +13,7 @@ services:
       - postgres_data:/var/lib/postgresql
       - ./database/init:/docker-entrypoint-initdb.d:ro
       - ./database/tests:/tests:ro
+      - ./database/performance:/performance:ro
     healthcheck:
       test:
         - CMD-SHELL
@@ -47,6 +48,81 @@ services:
       retries: 10
       start_period: 20s
 
+  # Optional Bonus: Distributed PostgreSQL Cluster with Citus (--profile citus)
+  citus_coordinator:
+    image: citusdata/citus:14.2.0-pg17
+    container_name: hotel_citus_coordinator
+    profiles: ["citus"]
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-hotel_management}
+      POSTGRES_USER: ${POSTGRES_USER:-hotel_admin}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-hotel_pg_pass}
+      POSTGRES_HOST_AUTH_METHOD: trust
+    ports:
+      - "${CITUS_PORT:-5433}:5432"
+    volumes:
+      - citus_coord_data:/var/lib/postgresql/data
+      - ./database/performance:/performance:ro
+    depends_on:
+      citus_worker_1:
+        condition: service_healthy
+      citus_worker_2:
+        condition: service_healthy
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - 'pg_isready -U "$${POSTGRES_USER}" -d "$${POSTGRES_DB}"'
+      interval: 5s
+      timeout: 5s
+      retries: 10
+      start_period: 10s
+
+  citus_worker_1:
+    image: citusdata/citus:14.2.0-pg17
+    container_name: hotel_citus_worker_1
+    profiles: ["citus"]
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-hotel_management}
+      POSTGRES_USER: ${POSTGRES_USER:-hotel_admin}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-hotel_pg_pass}
+      POSTGRES_HOST_AUTH_METHOD: trust
+    volumes:
+      - citus_worker1_data:/var/lib/postgresql/data
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - 'pg_isready -U "$${POSTGRES_USER}" -d "$${POSTGRES_DB}"'
+      interval: 5s
+      timeout: 5s
+      retries: 10
+      start_period: 10s
+
+  citus_worker_2:
+    image: citusdata/citus:14.2.0-pg17
+    container_name: hotel_citus_worker_2
+    profiles: ["citus"]
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-hotel_management}
+      POSTGRES_USER: ${POSTGRES_USER:-hotel_admin}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-hotel_pg_pass}
+      POSTGRES_HOST_AUTH_METHOD: trust
+    volumes:
+      - citus_worker2_data:/var/lib/postgresql/data
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - 'pg_isready -U "$${POSTGRES_USER}" -d "$${POSTGRES_DB}"'
+      interval: 5s
+      timeout: 5s
+      retries: 10
+      start_period: 10s
+
 volumes:
   postgres_data:
   mongodb_data:
+  citus_coord_data:
+  citus_worker1_data:
+  citus_worker2_data:

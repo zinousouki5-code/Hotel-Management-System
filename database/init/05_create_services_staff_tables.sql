@@ -57,6 +57,7 @@ CREATE TABLE service_request (
     quantity          INTEGER       NOT NULL DEFAULT 1,
     request_status    VARCHAR(20)   NOT NULL DEFAULT 'pending',
     unit_price        NUMERIC(10,2) NOT NULL,
+    request_tags      VARCHAR[]     NOT NULL DEFAULT '{}',
 
     CONSTRAINT pk_service_request
         PRIMARY KEY (request_id),

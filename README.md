@@ -1,15 +1,14 @@
 # Hotel Management System (Polyglot Persistence Capstone)
 
-A database capstone project (UEF11 — Université Constantine 2) for managing hotel operations using **PostgreSQL 18** (object-relational ACID core) and **MongoDB 8.0** (document-native room catalog & guest reviews), orchestrated via Docker Compose.
-
-> **Current Scope:** Parts **A** (PostgreSQL Object-Relational Core) and **B** (MongoDB Native Store) are implemented and ready for clean rebuild. Part **C** performance scripts (`database/scripts/09_performance_indexes.sql`, `10_performance_tests.sql`) are preserved for the next performance-tuning stage.
+A database capstone project (UEF11 — Université Constantine 2) for managing hotel operations using **PostgreSQL 18** (object-relational ACID core + performance tuning), **MongoDB 8.0** (document-native room catalog & guest reviews), and optional **Citus** horizontal distribution, orchestrated via Docker Compose.
 
 ---
 
 ## 1. Technologies
 
-- **PostgreSQL 18 (`postgres:18-alpine`)** — 3NF schema, composite types, arrays, table inheritance, PL/pgSQL functions/triggers/procedures, GiST exclusion & `FOR UPDATE` locking, views, materialized views, RBAC, and Row-Level Security (RLS).
+- **PostgreSQL 18 (`postgres:18-alpine`)** — 3NF schema, composite types, arrays, table inheritance, PL/pgSQL functions/triggers/procedures, GiST exclusion & `FOR UPDATE` locking, views, materialized views, RBAC, Row-Level Security (RLS), and B-tree/GIN indexing.
 - **MongoDB 8.0 (`mongo:8.0`)** — Native document store (`room_catalog` + 10,000 `guest_reviews`) with nested documents, polymorphic sub-documents, multikey indexes, and aggregation pipelines.
+- **Citus (`citusdata/citus:14.2.0-pg17`, optional `--profile citus`)** — Distributed coordinator + 2 workers for comparing single-node vs. sharded query execution.
 - **Docker & Docker Compose** — Single-command clean initialization (`docker compose down -v && docker compose up -d`).
 
 ---
@@ -25,7 +24,7 @@ Hotel-Management-System/
 │   │   ├── 02_create_guest_reservation_tables.sql # guest, reservation, reservation_room (GiST)
 │   │   ├── 03_create_stay_customer_tables.sql # guest_stay, external_customer
 │   │   ├── 04_create_restaurant_tables.sql    # menu_category, menu_item, restaurant_order, order_item
-│   │   ├── 05_create_services_staff_tables.sql# hotel_service, staff (languages[]), service_request
+│   │   ├── 05_create_services_staff_tables.sql# hotel_service, staff (languages[]), service_request (request_tags[])
 │   │   ├── 06_create_invoice_payment_tables.sql # invoice, invoice_item, payment
 │   │   ├── 07_create_audit_inheritance.sql   # INHERITS hierarchy: hotel_audit_log -> children
 │   │   ├── 08_functions_procedures_triggers.sql # PL/pgSQL business logic & audit triggers
@@ -35,12 +34,18 @@ Hotel-Management-System/
 │   ├── mongodb/
 │   │   ├── seed.js                            # Auto-seeded on fresh MongoDB startup (10,008 docs)
 │   │   └── queries.js                         # 5 meaningful MQL & aggregation queries
-│   ├── tests/
-│   │   ├── test_security_rls.sql              # Automated RBAC + RLS verification
-│   │   └── test_concurrency.sql               # Automated & two-terminal concurrency demo
-│   └── scripts/                               # Reserved for Part C performance study
+│   ├── performance/                           # Part C & Citus Bonus
+│   │   ├── 01_seed_bulk_volume.sql            # generate_series loader (~512k rows)
+│   │   ├── 02_drop_perf_indexes.sql           # Reset to un-indexed baseline
+│   │   ├── 03_explain_queries.sql             # 3 EXPLAIN (ANALYZE, BUFFERS) benchmark queries
+│   │   ├── 04_create_perf_indexes.sql         # 2 composite B-tree + 1 GIN index
+│   │   ├── 05_index_tradeoffs.sql             # Storage size + 20k INSERT write-cost comparison
+│   │   └── 06_citus_distributed_demo.sql      # Optional 300k-row Citus sharding & comparison
+│   └── tests/
+│       ├── test_security_rls.sql              # Automated RBAC + RLS verification
+│       └── test_concurrency.sql               # Automated & two-terminal concurrency demo
 ├── docs/
-│   └── design_justifications.md               # Written defense justifications (Parts A & B)
+│   └── design_justifications.md               # Written defense justifications (Parts A, B & C)
 ├── .env.example
 ├── docker-compose.yml
 └── README.md
@@ -109,14 +114,58 @@ Expected: `room_catalog: 8 guest_reviews: 10000`.
 docker compose exec mongodb mongosh -u hotel_mongo_admin -p hotel_mongo_pass --authenticationDatabase admin --file /scripts/queries.js
 ```
 
-Queries demonstrated in `database/mongodb/queries.js`:
-1. **Nested Dot Notation:** Top 5 business reviews with `ratings.cleanliness >= 4` and `trip_details.wifi_rating >= 4`.
-2. **`$elemMatch` Array Query:** Rooms in `room_catalog` with a summer seasonal discount $\ge 10\%$.
-3. **Aggregation (`$group` + `$avg`):** Review count and average sub-ratings by `room_type`.
-4. **Aggregation (`$unwind` + `$group` + `$sort`):** Top 5 most frequent review tags and their average rating.
-5. **Aggregation (`$group` + `$cond`):** Review volume and management reply rate (%) by `trip_type`.
+---
+
+## 6. Verify & Showcase Part C (Performance & Tuning)
+
+> **Tip:** Run Part A tests (`test_security_rls.sql` and `test_concurrency.sql`) **before** scaling up to 500k+ rows, since `test_security_rls.sql` asserts the exact initial reference row counts.
+
+### 6.1 Load Realistic Volume (~512,000 rows via `generate_series`)
+```powershell
+docker compose exec postgres psql -U hotel_admin -d hotel_management -f /performance/01_seed_bulk_volume.sql
+```
+
+### 6.2 Measure BEFORE Indexing (`EXPLAIN (ANALYZE, BUFFERS)`)
+```powershell
+docker compose exec postgres psql -U hotel_admin -d hotel_management -f /performance/02_drop_perf_indexes.sql
+docker compose exec postgres psql -U hotel_admin -d hotel_management -f /performance/03_explain_queries.sql
+```
+
+### 6.3 Add Indexes (2 Composite B-tree + 1 GIN) and Measure AFTER
+```powershell
+docker compose exec postgres psql -U hotel_admin -d hotel_management -f /performance/04_create_perf_indexes.sql
+docker compose exec postgres psql -U hotel_admin -d hotel_management -f /performance/03_explain_queries.sql
+```
+
+### 6.4 Measure Storage & Write-Cost Trade-Offs
+```powershell
+docker compose exec postgres psql -U hotel_admin -d hotel_management -f /performance/05_index_tradeoffs.sql
+```
 
 ---
 
-## 6. Design Justifications
-See [docs/design_justifications.md](docs/design_justifications.md) for the complete write-up of the object-relational modeling choices, table inheritance rationale, concurrency anomalies prevented, RBAC/RLS security model, and the half-page MongoDB justification.
+## 7. Optional Bonus — Citus Distributed Table Comparison
+
+Start the 3-node Citus profile alongside the main lab (`citus_coordinator` exposed on port `5433`):
+
+```powershell
+docker compose --profile citus up -d
+docker compose ps
+```
+
+Run the distributed setup, 300k-row shard load, and distributed `EXPLAIN (ANALYZE, BUFFERS)` queries:
+
+```powershell
+docker compose exec citus_coordinator psql -U hotel_admin -d hotel_management -f /performance/06_citus_distributed_demo.sql
+```
+
+Compare directly with the same analytical aggregation on single-node PostgreSQL 18 (after loading `01_seed_bulk_volume.sql`):
+
+```powershell
+docker compose exec postgres psql -U hotel_admin -d hotel_management -c "EXPLAIN (ANALYZE, BUFFERS) SELECT hs.service_name, sr.request_status, COUNT(*) AS total_requests, SUM(sr.quantity * sr.unit_price) AS total_revenue FROM service_request sr JOIN hotel_service hs ON sr.service_id = hs.service_id GROUP BY hs.service_name, sr.request_status ORDER BY total_revenue DESC LIMIT 10;"
+```
+
+---
+
+## 8. Design Justifications
+See [docs/design_justifications.md](docs/design_justifications.md) for the complete write-up of the object-relational modeling choices, table inheritance rationale, concurrency anomalies prevented, RBAC/RLS security model, half-page MongoDB justification, Part C performance study, and Citus bonus.

@@ -86,10 +86,10 @@ INSERT INTO guest_stay (reservation_room_id, actual_check_in, stay_status) VALUE
     (2, CURRENT_TIMESTAMP - INTERVAL '1 day',  'active');
 
 -- 11. Service Requests (IDs 1..3; staff 1 has 2 rows, staff 2 has 1 row for RLS demo)
-INSERT INTO service_request (stay_id, service_id, assigned_staff_id, request_date, quantity, request_status, unit_price) VALUES
-    (1, 1, 1, CURRENT_TIMESTAMP - INTERVAL '1 day',   1, 'completed',   500.00),
-    (2, 2, 1, CURRENT_TIMESTAMP - INTERVAL '4 hours', 2, 'pending',     300.00),
-    (1, 4, 2, CURRENT_TIMESTAMP - INTERVAL '2 hours', 1, 'in_progress', 2500.00);
+INSERT INTO service_request (stay_id, service_id, assigned_staff_id, request_date, quantity, request_status, unit_price, request_tags) VALUES
+    (1, 1, 1, CURRENT_TIMESTAMP - INTERVAL '1 day',   1, 'completed',   500.00,  ARRAY['eco_friendly']::VARCHAR[]),
+    (2, 2, 1, CURRENT_TIMESTAMP - INTERVAL '4 hours', 2, 'pending',     300.00,  ARRAY['express']::VARCHAR[]),
+    (1, 4, 2, CURRENT_TIMESTAMP - INTERVAL '2 hours', 1, 'in_progress', 2500.00, ARRAY['vip', 'urgent']::VARCHAR[]);
 
 -- 12. Restaurant Orders (IDs 1..2) and Order Items (IDs 1..3)
 INSERT INTO restaurant_order (stay_id, external_customer_id, handled_by_staff_id, order_date, order_status, order_type) VALUES

@@ -1,4 +1,4 @@
-# Design Justifications — Polyglot Persistence Capstone (Parts A & B)
+# Design Justifications — Polyglot Persistence Capstone (Parts A, B & C)
 
 This document summarizes the architectural and database modeling decisions for the **Hotel Management System** so every team member can explain and defend them clearly during the oral defense.
 
@@ -18,8 +18,8 @@ Keeping these 17 tables in **3NF** prevents update anomalies (e.g., changing a r
 Each PostgreSQL object-relational feature is used only where it fits naturally:
 - **Composite Type (`address_type` on `guest.address`):**  
   A guest's `(street, city, postal_code, country)` is a single structured value always read and updated together as part of the guest profile. Modeling it as a composite type avoids creating a separate `address` table and extra joins while keeping individual fields (`(address).city`) queryable.
-- **Array / Collection (`staff.languages VARCHAR[]`):**  
-  Each employee speaks a short list of languages. Storing `languages VARCHAR[]` eliminates a `language` + `staff_language` join table for a low-cardinality attribute while supporting fast containment queries (`languages @> ARRAY['English']::VARCHAR[]`).
+- **Array / Collection (`staff.languages VARCHAR[]` & `service_request.request_tags VARCHAR[]`):**  
+  `staff.languages` avoids an extra join table for spoken languages, while `service_request.request_tags` captures multi-valued operational flags (`'urgent'`, `'vip'`, `'eco_friendly'`, `'late_night'`) directly on high-volume service events so GIN indexing can be benchmarked realistically at 300,000 rows.
 - **Table Inheritance (`hotel_audit_log` -> `reservation_audit_log`, `payment_audit_log`):**  
   - *Why inheritance fits here:* Append-only audit logs share common columns (`audit_id`, `event_time`, `action`, `performed_by`, `notes`) while adding event-specific fields (`reservation_id`, `old_status`, `new_status` vs. `payment_id`, `invoice_id`, `amount`, `payment_status`). Crucially, **no other table references an audit log with a foreign key**, so PostgreSQL's `INHERITS` limitation (foreign keys and `UNIQUE` constraints do not span parent/child tables) does not cause any problem, and managers can query all audit history in one shot via `SELECT * FROM hotel_audit_log`.
   - *Why `guest`, `external_customer`, and `staff` do NOT inherit from a `person` parent:* Those tables are targets of foreign keys from `reservation`, `restaurant_order`, `service_request`, and `invoice`. Using PostgreSQL `INHERITS` on them would break `FOREIGN KEY` enforcement across child tables.
@@ -57,3 +57,43 @@ Modeling these same requirements in relational 3NF PostgreSQL would force either
 - **Sparse nullable columns** across `room` and `review` tables for attributes that only apply to suites, accessible rooms, or specific trip types;
 - **Extra child/EAV tables** (`review_tags`, `review_replies`, `room_amenities`, `room_seasonal_packages`) requiring 4–5 JOINs just to render one review list or room card; or
 - **Opaque `JSONB` columns**, which sacrifice native array-element pipelines like `$unwind` / `$elemMatch` and schema ergonomics for document-centric workloads.
+
+---
+
+## Part C — PostgreSQL Performance & Tuning Study
+
+### 1. Realistic Data Volume (`database/performance/01_seed_bulk_volume.sql`)
+To ensure sequential scans are genuinely expensive, PostgreSQL is scaled natively with `generate_series()`:
+- **Lookups / Entities:** 150 rooms, 30 services, 120 menu items, 150 staff, 5,000 guests, 2,000 external customers, and 4,950 historical completed stays (non-overlapping dates in 2020–2024).
+- **Main Event Tables (Tuned):** **300,000 `service_request`** rows (skewed statuses: 88% `completed`, 6% `cancelled`, 4% `in_progress`, 2% `pending`; rare tag pair `{'urgent', 'vip'}` on ~0.33% of rows) and **200,000 `restaurant_order`** rows.
+
+### 2. Three Representative Queries & Index Choices (`03_explain_queries.sql`, `04_create_perf_indexes.sql`)
+1. **Q1 — Composite B-tree `(request_status, request_date)` on `service_request`:**  
+   Filters pending requests inside a 1-month window (`WHERE request_status = 'pending' AND request_date >= '2025-06-01' AND request_date < '2025-07-01'`). Putting equality column `request_status` before range column `request_date` allows a single tight B-tree range scan (~0.03% of 300k rows) instead of scanning the entire table.
+2. **Q2 — Composite B-tree `(stay_id, order_date DESC)` on `restaurant_order`:**  
+   PostgreSQL does **not** automatically create indexes on Foreign Keys. Querying all orders for `stay_id = 1250 ORDER BY order_date DESC` without an index forces a 200k-row `Seq Scan` plus a `Sort`. The composite index eliminates both the full scan and the sort step.
+3. **Q3 — GIN Index `(request_tags)` on `service_request`:**  
+   Filters array containment (`WHERE request_tags @> ARRAY['urgent', 'vip']::VARCHAR[]`). Standard B-trees cannot accelerate `@>` containment over arbitrary array elements; a **GIN** index indexes every distinct tag posting list and intersects `'urgent'` and `'vip'` via a fast `Bitmap Index Scan`.
+
+### 3. Before / After Benchmark Results Template
+Run `02_drop_perf_indexes.sql`, `03_explain_queries.sql`, `04_create_perf_indexes.sql`, and `03_explain_queries.sql` against Docker to record the live numbers in your report:
+
+| Query | Index Used | Before Plan & Timing | After Plan & Timing | Buffers (Before vs. After) |
+| :--- | :--- | :--- | :--- | :--- |
+| **Q1** (`service_request` status + date) | `idx_service_request_status_date` (B-tree) | `Seq Scan` *(record ms)* | `Index Scan` *(record ms)* | *(record shared hit/read)* |
+| **Q2** (`restaurant_order` stay + sort) | `idx_restaurant_order_stay_date` (B-tree) | `Seq Scan` + `Sort` *(record ms)* | `Index Scan` *(record ms)* | *(record shared hit/read)* |
+| **Q3** (`service_request.request_tags @>`) | `idx_service_request_tags_gin` (GIN) | `Seq Scan` *(record ms)* | `Bitmap Index Scan` *(record ms)* | *(record shared hit/read)* |
+
+### 4. Index Trade-Offs (`05_index_tradeoffs.sql`)
+Indexes speed up selective reads at two measurable costs:
+- **Storage Overhead:** Each B-tree and GIN index consumes additional disk pages (`pg_indexes_size` vs. `pg_relation_size`).
+- **Write Amplification:** Every `INSERT` (or indexed-column `UPDATE`) on `service_request` must update both the heap and all active B-tree/GIN index structures—especially GIN, which updates posting lists for every tag in the array. `05_index_tradeoffs.sql` times 20,000 `INSERT`s **with** vs. **without** the Part C indexes to quantify the exact write overhead.
+
+---
+
+## Optional Bonus — Citus Horizontal Distribution (`--profile citus`)
+
+When started with `docker compose --profile citus up -d`, an optional 3-node Citus cluster (`citus_coordinator` on port `5433` + `citus_worker_1` + `citus_worker_2`, running `citusdata/citus:14.2.0-pg17`) runs alongside the standard stack. Script `06_citus_distributed_demo.sql`:
+- Marks `citus_hotel_service` as a **reference table** (`create_reference_table`) replicated to all workers.
+- Shards `citus_service_request` (300,000 rows) across 32 distributed shards by `stay_id` (`create_distributed_table('citus_service_request', 'stay_id')`).
+- Demonstrates both **parallel multi-shard aggregation** (pushed down to workers) and **single-shard routing** (`WHERE stay_id = 1250`), enabling a direct comparison with single-node PostgreSQL 18.
